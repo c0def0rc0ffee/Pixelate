@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import datetime as dt
 import io
+import os
 import sys
 import tempfile
 import traceback
@@ -21,7 +22,7 @@ from pathlib import Path
 
 from PIL import Image as PILImage
 from PIL import ImageSequence
-from PySide6.QtCore import QBuffer, QByteArray, QObject, QPoint, QSettings, Qt, QTimer, Signal
+from PySide6.QtCore import QBuffer, QByteArray, QObject, QPoint, QProcess, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import (QColor, QFont, QFontMetrics, QIcon, QImage, QKeySequence, QPainter, QPalette,
                            QPixmap, QShortcut)
 from PySide6.QtWidgets import (
@@ -62,6 +63,8 @@ from .playlist import MAX_MINUTES, MIN_MINUTES, RECONNECT_SECONDS, Playlist
 from .presets import (BY_KEY, CATEGORIES, MAX_FLASHING_AREA, ORIENTATIONS, PRESETS, flashing_fraction,
                       rotate_frames, to_gif, warm_tint)
 from .tray import SingleInstance, TrayIcon, show_window
+from .updater import PROGRAM, Updater, wait_for_exit
+from .updaterules import version_text
 
 BLACK = QColor(0, 0, 0)
 PALETTE = [
@@ -470,8 +473,12 @@ class MainWindow(QMainWindow):
                                       timeout=self._auto_reconnect)
         # Set by main() when the desktop has a system tray; see closeEvent.
         self.tray = None
+        # Set by main() too, so a window made by a test never looks for updates.
+        self.updater: Updater | None = None
         self.quitting = False
+        self._about: AboutDialog | None = None
         self._told_about_tray = False
+        self._update_message_up = False
         self._shut_down = False
 
         root = QSplitter()
@@ -497,8 +504,21 @@ class MainWindow(QMainWindow):
         about.triggered.connect(self.show_about)
 
     def show_about(self):
-        """<summary>Open the About dialog (see <see cref="AboutDialog"/>).</summary>"""
-        AboutDialog(self).exec()
+        """
+        <summary>Open the About dialog (see <see cref="AboutDialog"/>), or raise it if it is open.</summary>
+        <remarks>The tray and the notification open it too, possibly with the window hidden, so
+        the window is brought back first.</remarks>
+        """
+        show_window(self)
+        if self._about is not None:
+            self._about.raise_()
+            return
+        self._about = AboutDialog(self, self.updater)
+        try:
+            self._about.exec()
+        finally:
+            self._about.deleteLater()
+            self._about = None
 
     def _build_editor(self) -> QWidget:
         """
@@ -1611,18 +1631,81 @@ class MainWindow(QMainWindow):
             self.hide()
             if not self._told_about_tray:
                 self._told_about_tray = True
+                self._update_message_up = False
                 self.tray.showMessage("Pixelate is still running",
                                       "It stays in the tray. Use the tray icon to open it again or quit.",
                                       self.windowIcon(), 5000)
+            return
+        if self.updater is not None and self.updater.hold_quit():
+            e.ignore()  # the updater calls quit_app again when the install has ended
+            self.log("Pixelate will quit as soon as the update has finished installing.")
             return
         self.shutdown()
         super().closeEvent(e)
 
     def quit_app(self):
-        """<summary>The tray's Quit entry: close for real, disconnecting the panel, and end the app.</summary>"""
+        """
+        <summary>The tray's Quit entry: close for real, disconnecting the panel, and end the app.</summary>
+        <remarks>Does not end the app while an update is being installed; the close is refused
+        and the updater calls this again when it has finished.</remarks>
+        """
         self.quitting = True
-        self.close()
-        QApplication.quit()
+        if self.close():
+            QApplication.quit()
+
+    def use_updater(self, updater: Updater):
+        """
+        <summary>Connect the updater to the window and the tray.</summary>
+        <param name="updater">Made by <c>main</c>, after the tray.</param>
+        """
+        self.updater = updater
+        updater.announced.connect(self._update_announced)
+        updater.restart_needed.connect(self._restart_updated)
+        updater.quit_now.connect(self.quit_app)
+        if self.tray is not None:
+            self.tray.messageClicked.connect(self._message_clicked)
+            self.tray.update_action.triggered.connect(self.show_about)
+            updater.changed.connect(self._refresh_tray_update)
+
+    def _refresh_tray_update(self):
+        """<summary>Show the tray's update entry only while a newer version is on offer.</summary>"""
+        offered = self.updater.on_offer
+        if offered:
+            self.tray.update_action.setText(f"Update to version {version_text(self.updater.release.version)}…")
+        self.tray.update_action.setVisible(offered)
+
+    def _update_announced(self, latest: str):
+        """
+        <summary>Tell the user about a new version, in the log and in a notification.</summary>
+        <param name="latest">The new version.</param>
+        """
+        self.log(f"Version {latest} of Pixelate is out. See Help, About Pixelate.")
+        if self.tray is not None:
+            self._update_message_up = True
+            self.tray.showMessage(f"Pixelate {latest} is out", "Click here to see it and update.",
+                                  self.windowIcon(), 10000)
+
+    def _message_clicked(self):
+        """
+        <summary>A notification was clicked: open About if the last one was about an update.</summary>
+        <remarks>Qt does not say which notification it was, and the "still running" one must not
+        open About.</remarks>
+        """
+        if self._update_message_up:
+            self._update_message_up = False
+            self.show_about()
+
+    def _restart_updated(self):
+        """
+        <summary>Start the newly installed version and quit this one.</summary>
+        <remarks>The new copy is given this one's process id and waits for it to end, since the
+        one copy guard would otherwise send it away.</remarks>
+        """
+        started = QProcess.startDetached(PROGRAM, ["--after-update", str(os.getpid())])
+        if started[0] if isinstance(started, tuple) else started:
+            self.quit_app()
+        else:
+            self.log("The update is installed but could not be started. Quit Pixelate and open it again.")
 
     def shutdown(self):
         """
@@ -1664,10 +1747,11 @@ class AboutDialog(QDialog):
         ("pypixelcolor", "the iPixel Color panel protocol"),
     ]
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, updater: Updater | None = None):
         """
         <summary>Builds the dialog's labels from the version and the installed libraries.</summary>
         <param name="parent">The window the dialog is centred on.</param>
+        <param name="updater">Adds the Updates box when given.</param>
         """
         super().__init__(parent)
         self.setWindowTitle("About Pixelate")
@@ -1681,8 +1765,9 @@ class AboutDialog(QDialog):
             "clock, and set brightness and power. The built-in presets were made for a baby's room: "
             "bold shapes to look at while awake, and dim red light to settle to sleep. Every preset "
             "passes a flash safety check stricter than the WCAG three-flashes rule.</p>"
-            "<p>Everything runs on this machine. Nothing is sent anywhere except to the panel over "
-            "Bluetooth.</p>"
+            "<p>Everything runs on this machine. Your drawings go only to the panel, over Bluetooth. "
+            "Once a day Pixelate asks GitHub whether there is a new version, unless you switch that "
+            "off below.</p>"
         )
         body.setWordWrap(True)
         body.setOpenExternalLinks(True)
@@ -1694,6 +1779,8 @@ class AboutDialog(QDialog):
         licence = QLabel("Released under the MIT Licence. See the LICENSE file alongside the source.")
         licence.setWordWrap(True)
         lay.addWidget(licence)
+        if updater is not None:
+            lay.addWidget(UpdateBox(updater))
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok)
         buttons.accepted.connect(self.accept)
         lay.addWidget(buttons)
@@ -1711,6 +1798,49 @@ class AboutDialog(QDialog):
             return version(package)
         except PackageNotFoundError:
             return "not installed"
+
+
+class UpdateBox(QGroupBox):
+    """
+    <summary>The Updates part of the About dialog: what the updater last said, and its buttons.</summary>
+    <remarks>Follows the updater's <c>changed</c> signal, so it stays right while a check or a
+    download runs. Update now is shown only when it would work.</remarks>
+    """
+
+    def __init__(self, updater: Updater):
+        """
+        <summary>Builds the box and connects it to the updater.</summary>
+        <param name="updater">The running updater; it outlives this box.</param>
+        """
+        super().__init__("Updates")
+        self.updater = updater
+        lay = QVBoxLayout(self)
+        self.message = QLabel(wordWrap=True, textFormat=Qt.TextFormat.PlainText)
+        lay.addWidget(self.message)
+        row = QHBoxLayout()
+        self.check_btn = QPushButton("Check now", clicked=lambda: updater.check())
+        self.install_btn = QPushButton("Update now", clicked=lambda: updater.install())
+        self.notes_btn = QPushButton("Release notes", clicked=lambda: updater.open_page())
+        self.skip_btn = QPushButton("Not this version", clicked=lambda: updater.skip())
+        for b in (self.install_btn, self.notes_btn, self.skip_btn, self.check_btn):
+            b.setAutoDefault(False)
+            row.addWidget(b)
+        row.addStretch()
+        lay.addLayout(row)
+        self.daily_cb = QCheckBox("Look for a new version once a day", checked=updater.daily)
+        self.daily_cb.toggled.connect(updater.set_daily)
+        lay.addWidget(self.daily_cb)
+        updater.changed.connect(self.refresh)
+        self.refresh()
+
+    def refresh(self):
+        """<summary>Show the updater's message and only the buttons that apply now.</summary>"""
+        u = self.updater
+        self.message.setText(u.message)
+        self.check_btn.setEnabled(not u.busy)
+        self.install_btn.setVisible(u.can_install)
+        self.notes_btn.setVisible(u.on_offer)
+        self.skip_btn.setVisible(u.on_offer)
 
 
 def _text_strip(text: str, color, bg) -> QImage:
@@ -1832,8 +1962,11 @@ def main():
     <summary>Start Pixelate, or bring the copy already running to the front.</summary>
     <remarks>When the desktop has a system tray the app keeps running with the window
     closed, so it no longer quits on the last window closing; the tray's Quit entry ends
-    it. Without a tray it behaves as it always has. See <c>pixelate.tray</c>.</remarks>
+    it. Without a tray it behaves as it always has. See <c>pixelate.tray</c>. The updater
+    starts this with "--after-update" and the old copy's process id.</remarks>
     """
+    if len(sys.argv) == 3 and sys.argv[1] == "--after-update":
+        wait_for_exit(sys.argv[2])
     app = QApplication(sys.argv)
     app.setApplicationName("Pixelate")
     # Lets the Wayland compositor pair the window with the pixelate.desktop entry,
@@ -1853,6 +1986,8 @@ def main():
         win.tray = TrayIcon(win, app.windowIcon(), win.quit_app)
         win.tray.show()
         app.setQuitOnLastWindowClosed(False)
+    win.use_updater(Updater(win.settings, win))
+    win.updater.start()
     win.show()
     sys.exit(app.exec())
 

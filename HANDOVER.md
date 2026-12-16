@@ -232,6 +232,8 @@ First tried 30th October 2026 on the second machine with a CSR USB dongle (hci0)
 | `pixelate/presets.py` | All built-in animations, generated in code. `Preset` dataclass, `PRESETS` list, `to_gif()`, `flashing_fraction()` safety check, `warm_tint()`, `rotate_frames()`. |
 | `pixelate/gifenc.py` | The in-house GIF89a writer: one global palette, full frames, no local colour tables. The panel stalls on anything else. |
 | `pixelate/tray.py` | System tray icon (open, hide, quit) and the local socket guard that keeps the app to one running copy. |
+| `pixelate/updater.py` | The daily look for a new release and Update now. Installs through pkexec and apt-get, only for a copy from the .deb. |
+| `pixelate/updaterules.py` | The updater's checks on versions, addresses, GitHub's answer and checksums. No network. |
 | `pixelate/clockface.py` | Analogue clock face renderer for the live round clock. |
 | `pixelate/scan.py` | CLI: find the panel, `--test` sends text, `--gif` sends a file byte for byte. |
 | `pixelate/__init__.py` | Reads `VERSION` into `__version__` for the About dialog. |
@@ -241,15 +243,20 @@ First tried 30th October 2026 on the second machine with a CSR USB dongle (hci0)
 | `tests/test_devices.py` | Name classification, font lookup, error capture. Nothing opens Bluetooth. |
 | `tests/test_playlist.py` | Rotation order, wrap round, removal keeping its place, settings round trip. |
 | `tests/test_tray.py` | Tray open and hide, hide on close, Quit shutting down, the one copy guard, plus undo, simulator and brightness fixes. Offscreen Qt, no Bluetooth. |
+| `tests/test_updater.py` | The updater against a server on this machine, with a real .deb and a stand-in apt-get. |
 | `tests/test_house_rules.py` | No dash characters as punctuation anywhere in the tree, VERSION well-formed. |
-| `build-zip.sh` | The release build: tests, house rules gate, Dist and Git zips, App mirror, verification. |
+| `build-zip.sh` | The release build: tests, house rules gate, Dist and Git zips, App mirror, .deb, SHA256SUMS, verification. |
+| `tools/build-deb.sh` | Makes the .deb from the Dist stage, with the panel libraries bundled. |
 
 ## Preset collections
 
-Shown in the app in this order; "Baby, 0 to 3 months" is the default. It is the
-only age range so far; later ranges get their own category constant in
-`presets.py` (next to `BABY_0_3`) when they are added.
+Shown in the app in this order; the first, "Baby, 3 to 6 months", is the default. Each age
+range has its own category constant in `presets.py` (`BABY_3_6`, `BABY_0_3`); a newer range
+goes ahead of the older ones.
 
+- **Baby, 3 to 6 months** (more colour, smooth movement, small surprises): Rainbow ball,
+  Peekaboo face, Butterfly, Bobbing duck, Growing flower, Balloons. Sleepy 🌙: Sleepy bear,
+  Swinging lantern. Drawn with `Pen` in presets.py, which works at eight times the size.
 - **Baby, 0 to 3 months** (bold black/white/red, one huge shape,
   slow): Bold shapes, Slow red ball, Big checks, Red target, Big face,
   Ball round and round. Sleepy 🌙: Red glow, Deep breathing, Nightlight,
@@ -279,8 +286,7 @@ dimness checks. Export everything as GIFs to look at with
 
 ## Ideas not done yet
 
-- Collections for later stages (3 to 4 months: more colour, circular tracking;
-  6 months+: cause and effect, peekaboo).
+- A collection for 6 months and up (cause and effect, longer peekaboo).
 - Schedules (e.g. switch to Nightlight at a set time). The panel supports
   on/off schedules via `set_schedule` in pypixelcolor; not wired up.
 - Import of sprite sheets / Piskel files.

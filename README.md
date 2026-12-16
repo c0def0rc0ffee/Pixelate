@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="#features">Features</a> · <a href="#quick-start">Quick start</a> · <a href="docs/GUIDE.md">Guide</a> · <a href="docs/recovery.md">Recovery</a> · <a href="CHANGELOG.md">Changelog</a>
+  <a href="#features">Features</a> · <a href="#install">Install</a> · <a href="docs/GUIDE.md">Guide</a> · <a href="docs/recovery.md">Recovery</a> · <a href="CHANGELOG.md">Changelog</a>
 </p>
 
 <p align="center">
@@ -22,7 +22,17 @@ Tested on an iDotMatrix panel. iPixel Color panels are supported through their l
   <img src="docs/screenshots/pixelate-hero.gif" width="640" alt="Pixelate connecting to the Simulator, picking Bold shapes from the Baby, 0 to 3 months collection, copying it into the editor and sending it, while the LED preview plays a white circle that fades into a red square">
 </p>
 
-## Quick start
+## Install
+
+On Ubuntu 26.04, download `pixelate_<version>_all.deb` from the [latest release](https://github.com/c0def0rc0ffee/Pixelate/releases/latest) and install it:
+
+```bash
+sudo apt install ./pixelate_*_all.deb
+```
+
+It adds Pixelate to the application menu and offers new versions as they come out. See [Updates](docs/GUIDE.md#updates).
+
+## Run from source
 
 Needs Linux, Python 3.12 or newer and a bold TrueType font such as DejaVu Sans Bold (`fonts-dejavu-core` on Debian and Ubuntu).
 
@@ -43,11 +53,12 @@ For a real panel you also need BlueZ. Close the phone app (the panel takes one c
 | Feature | What it does |
 |---|---|
 | **Editor** | Pencil, eraser, fill and colour picker, frames with onion skin, undo and redo. Opens any image or GIF; saves PNG or animated GIF. |
-| **Presets** | Four collections: "Baby, 0 to 3 months", Soothing, Fun and Development. Preview, send or edit a copy. |
+| **Presets** | Five collections: "Baby, 3 to 6 months", "Baby, 0 to 3 months", Soothing, Fun and Development. Preview, send or edit a copy. |
 | **Playlist** | Rotates chosen presets every few minutes and reconnects if the panel drops the link. |
 | **Text and clock** | The panel's scrolling text and digital clock, plus an analogue clock face redrawn every minute. |
 | **Safety** | Every preset passes a flash check, and the log warns when a drawing of your own flashes quickly. |
 | **Simulator** | Every tab works with no hardware. |
+| **Updates** | The packaged version looks for a new release once a day and installs it when you say so. |
 | **System tray** | Closing the window keeps the playlist and the connection running. |
 
 <p align="center">
@@ -84,4 +95,4 @@ No test needs a panel or Bluetooth. Release builds are described in [Building re
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The Debian package also carries the `idotmatrix` library, which is under the GNU GPL version 3, so the package as a whole is distributed under that licence.

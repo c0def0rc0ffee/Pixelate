@@ -155,3 +155,8 @@ def test_preset_keys_are_unique():
 def test_every_category_is_known():
     """<summary>No preset sits in a category the GUI's drop-down does not list.</summary>"""
     assert set(p.category for p in PRESETS) == set(CATEGORIES)
+
+
+def test_the_newest_age_range_is_shown_first():
+    """<summary>The app opens on the first category, so the newest age range must lead, and the older one stay.</summary>"""
+    assert CATEGORIES[:2] == ["Baby, 3 to 6 months", "Baby, 0 to 3 months"]

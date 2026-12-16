@@ -70,11 +70,19 @@ interval are remembered between runs, but the playlist never starts by itself. T
 shortest interval is one minute, because the panel has dropped the link when transfers
 arrived straight after one another.
 
+### Baby, 3 to 6 months
+
+The collection shown first. More colour, smooth movement to follow and small surprises, for
+eyes that now see colour well and can follow something gliding past.
+
+- Awake: Rainbow ball, Peekaboo face, Butterfly, Bobbing duck, Growing flower, Balloons.
+- Sleepy (marked 🌙): Sleepy bear, Swinging lantern. Dim red or amber and slow, like the
+  sleepy ones below.
+
 ### Baby, 0 to 3 months
 
-The default collection, tuned for a newborn's eyes: one huge shape at a time, in bold
-black-and-white and red, with long holds and very slow movement. It is the only age range
-so far; others will follow.
+Tuned for a newborn's eyes: one huge shape at a time, in bold black-and-white and red, with
+long holds and very slow movement.
 
 - Awake: Bold shapes, Slow red ball, Big checks, Red target, Big face, Ball round and round.
 - Sleepy (marked 🌙): Red glow, Deep breathing, Nightlight, Slow ripple, Sleepy stars,
@@ -143,6 +151,26 @@ Brightness, screen on and off, and the **Panel mounted** orientation.
 **Help → About Pixelate** (or F1) shows the version, the libraries in use and the licence.
 The version comes from the `VERSION` file.
 
+## Updates
+
+Once a day, the first time a minute and a half after it starts, Pixelate asks GitHub whether
+there is a newer release. That request carries the program's name and version and nothing
+about you. Untick **Look for a new version once a day** in About to switch it off; **Check
+now** still works.
+
+A new version is offered in a notification, in the tray menu and in About:
+
+- **Update now** downloads the package, checks it against the release's checksum, asks for
+  your password, installs it and restarts Pixelate. Restarting disconnects the panel and
+  stops a playlist; press **Connect** afterwards.
+- **Release notes** opens the release page.
+- **Not this version** stops offering that one until a newer one is out.
+
+Nothing is installed unless you press **Update now**. Only a copy installed from the `.deb`
+can update itself; a copy run from source is told about new versions and nothing more.
+Releases are not signed: the checksum shows that the download arrived whole, and the trust
+is in GitHub's HTTPS address for this project.
+
 ## Command line
 
 ```bash
@@ -158,18 +186,22 @@ The version comes from the `VERSION` file.
 - `pixelate/ble.py`: background asyncio thread for Bluetooth
 - `pixelate/gui.py`: the PySide6 window and the About dialog
 - `pixelate/tray.py`: the system tray icon and the one running copy guard
+- `pixelate/updater.py`: looks for, downloads and installs new versions
+- `pixelate/updaterules.py`: the checks the updater makes on everything it is sent
 - `pixelate/scan.py`: command-line scanner and connection test
 - `pixelate/presets.py`: built-in animations and the flash check
 - `pixelate/gifenc.py`: the plain GIF writer the panel's decoder needs
 - `pixelate/playlist.py`: the preset rotation behind the Playlist box
 - `pixelate/clockface.py`: the analogue clock face
 - `tools/install-desktop.sh`: Linux application menu entry; `tools/make_icon.py` draws the icon
-- `build-zip.sh`: the release build
+- `build-zip.sh`: the release build; `tools/build-deb.sh` makes its Debian package
 - `HANDOVER.md`: project state, first-connection procedure and what the real panel taught us
 
 ## Building releases
 
 `./build-zip.sh` runs the tests and a house rules check, then writes the release zips into
-`Pixelate Dist/` and `Pixelate Git/` and mirrors the release into `Pixelate App/`. Each
+`Pixelate Dist/` and `Pixelate Git/` and mirrors the release into `Pixelate App/`. The Debian
+package and `SHA256SUMS` go into `Pixelate Dist/` too; a GitHub release needs both attached,
+with the tag `v<version>`, for the updater to offer it. Each
 build moves the last number of `VERSION` on; `--no-bump` keeps it as it is. Nothing is
 published by the script.

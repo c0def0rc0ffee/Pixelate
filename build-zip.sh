@@ -7,6 +7,10 @@
 #                                                package, requirements.txt, the
 #                                                menu installer, VERSION, LICENSE
 #   Pixelate Git/pixelate-v<version>-src.zip    the GitHub bound source tree
+#   Pixelate Dist/pixelate_<version>_all.deb     the Debian package, made from the Dist
+#                                                stage by tools/build-deb.sh
+#   Pixelate Dist/SHA256SUMS                     checksums of this version's Dist zip and
+#                                                .deb, which the updater reads
 #   Pixelate App/                                mirror of the Dist zip contents
 # </summary>
 # <param name="--no-bump">
@@ -68,6 +72,8 @@ command -v zip   >/dev/null || die "zip not found: sudo apt install zip"
 command -v unzip >/dev/null || die "unzip not found: sudo apt install unzip"
 command -v rsync >/dev/null || die "rsync not found: sudo apt install rsync"
 command -v git   >/dev/null || die "git not found: sudo apt install git"
+command -v dpkg-deb  >/dev/null || die "dpkg-deb not found: sudo apt install dpkg"
+command -v sha256sum >/dev/null || die "sha256sum not found: sudo apt install coreutils"
 [[ -d "$root/.git" ]] || die "$root is not a git working tree"
 
 # Prefer a virtual environment outside the synced tree ($PIXELATE_VENV, default
@@ -211,7 +217,7 @@ exclude_dirs=(--exclude='.git/' --exclude='Pixelate Dist/' --exclude='Pixelate G
 # the packaging notes).
 housekeeping_excludes=(--exclude='/README.md' --exclude='/HANDOVER.md' --exclude='/CHANGELOG.md'
                        --exclude='/.gitignore' --exclude='/.gitattributes' --exclude='/.stignore'
-                       --exclude='/build-zip.sh' --exclude='/tests/' --exclude='/docs/'
+                       --exclude='/build-zip.sh' --exclude='/tools/build-deb.sh' --exclude='/tests/' --exclude='/docs/'
                        --exclude='*.example.*')
 
 # Strays: flagged on every build, never deleted. A second virtual environment
@@ -326,7 +332,30 @@ unzip -q "$dist_zip" -d "$stage/dist-check"
 diff -r "$stage/dist-check" "$app_dir" || die "the App mirror differs from the Dist zip"
 echo "App mirror matches the Dist zip"
 
-# 6) Everything above succeeded, so the bumped number may now be persisted.
+# 6) The .deb, from the Dist stage, then unpacked and looked over. Our own files
+#    go through the same gate as the zips. The bundled libraries are other
+#    people's work, kept exactly as published, so the dash and wording rules do
+#    not apply to them; they are still searched for denylist hits, for this
+#    machine's home path and host name, and for secret looking file names.
+deb="$dist_dir/${name}_${version}_all.deb"
+bash "$root/tools/build-deb.sh" "$dist_stage" "$version" "$dist_dir" "$python"
+deb_check="$stage/deb-check"
+dpkg-deb -R "$deb" "$deb_check"
+assert_local_excluded "$deb_check"
+hits="$(cd "$deb_check" && command grep -rIl -i -F -f "$denylist_clean" . || true)"
+[[ -z "$hits" ]] || die "the .deb matches the publish denylist in (contents not shown):"$'\n'"$hits"
+hits="$(cd "$deb_check" && command grep -rl -F -e "$HOME" -e "$(hostname)" . || true)"
+[[ -z "$hits" ]] || die "the .deb carries a home path or host name in:"$'\n'"$hits"
+hits="$(find "$deb_check" \( -name '__pycache__' -o -iname '*.pem' -o -iname '*.key' -o -iname '*secret*' -o -iname '*password*' -o -iname '*credential*' -o -iname '.env*' \) -print)"
+[[ -z "$hits" ]] || die "the .deb holds a cache folder or secret looking name:"$'\n'"$hits"
+diff -r "$dist_stage/pixelate" "$deb_check/usr/lib/pixelate/pixelate" || die "the .deb's application differs from the Dist zip"
+mkdir -p "$stage/deb-own"
+rsync -a --exclude='/usr/lib/pixelate/vendor/' --exclude='/usr/share/doc/pixelate/LICENSE.*' "$deb_check/" "$stage/deb-own/"
+house_rules_gate "$stage/deb-own" deb
+(cd "$dist_dir" && sha256sum "$(basename "$dist_zip")" "$(basename "$deb")" > SHA256SUMS && sha256sum -c --quiet SHA256SUMS)
+echo "Built: $deb ($(zip_size_mb "$deb") MB), SHA256SUMS written"
+
+# 7) Everything above succeeded, so the bumped number may now be persisted.
 if [[ $NO_BUMP -eq 0 ]]; then
     printf '%s\n' "$version" > "$version_file"
     echo "Recorded: VERSION now says $version"

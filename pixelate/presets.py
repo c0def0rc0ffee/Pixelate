@@ -661,7 +661,7 @@ def peekaboo_ball(n=64):
 # category constant and collection as they are needed.
 
 BABY_0_3 = "Baby, 0 to 3 months"
-"""<summary>Category name for the newborn collection; the default collection in the app.</summary>"""
+"""<summary>Category name for the newborn collection; the newborn collection.</summary>"""
 
 RED: Color = (220, 20, 20)
 
@@ -891,6 +891,271 @@ def embers(n=48):
             return mix((30, 3, 0), (150, 35, 8), v * v)
 
         frames.append(shade(px))
+    return frames
+
+
+# --------------------------------------------------------------------------- baby, 3 to 6 months
+
+BABY_3_6 = "Baby, 3 to 6 months"
+"""<summary>More colour, smooth movement to follow, and small surprises; the default collection.</summary>"""
+
+FINE = 8  # how many times larger than the panel the Pen draws before shrinking
+SUNNY: Color = (250, 190, 20)
+INK: Color = (25, 12, 5)
+
+
+class Pen:
+    """
+    <summary>Draws smooth shapes by working eight times larger than the panel and shrinking.</summary>
+    <remarks>Coordinates are in panel pixels, 0 to 32, and may be fractions, so slow movement
+    glides instead of jumping a whole pixel at a time. Later shapes cover earlier ones.</remarks>
+    """
+
+    def __init__(self, background: Color = BLACK):
+        """
+        <summary>Start a frame filled with one colour.</summary>
+        """
+        self.img = Image.new("RGB", (SIZE * FINE, SIZE * FINE), background)
+        self.d = ImageDraw.Draw(self.img)
+
+    def oval(self, cx: float, cy: float, rx: float, ry: float, c: Color):
+        """
+        <summary>A filled ellipse by centre and radii; one too small to see is left out.</summary>
+        """
+        if rx > 0.05 and ry > 0.05:
+            self.d.ellipse([(cx - rx) * FINE, (cy - ry) * FINE, (cx + rx) * FINE, (cy + ry) * FINE], fill=c)
+
+    def poly(self, points: list[tuple[float, float]], c: Color):
+        """
+        <summary>A filled polygon.</summary>
+        """
+        self.d.polygon([(x * FINE, y * FINE) for x, y in points], fill=c)
+
+    def line(self, points: list[tuple[float, float]], width: float, c: Color):
+        """
+        <summary>A line through the points with round joins and ends.</summary>
+        """
+        self.d.line([(x * FINE, y * FINE) for x, y in points], fill=c, width=max(1, round(width * FINE)))
+        for x, y in points:
+            self.oval(x, y, width / 2, width / 2, c)
+
+    def done(self) -> Image.Image:
+        """
+        <summary>The finished 32x32 frame.</summary>
+        """
+        return self.img.resize((SIZE, SIZE), Image.Resampling.BOX)
+
+
+def turn(points: list[tuple[float, float]], cx: float, cy: float, angle: float) -> list[tuple[float, float]]:
+    """
+    <summary>Turn points about a centre.</summary>
+    <param name="points">The points.</param>
+    <param name="cx">Centre x.</param>
+    <param name="cy">Centre y.</param>
+    <param name="angle">Radians, clockwise as seen on the panel.</param>
+    """
+    s, c = math.sin(angle), math.cos(angle)
+    return [(cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c) for x, y in points]
+
+
+def curve(x0: float, x1: float, y: float, depth: float) -> list[tuple[float, float]]:
+    """
+    <summary>Points along a smile from x0 to x1, its middle lower than its ends by depth.</summary>
+    """
+    return [(x0 + (x1 - x0) * i / 12, y + depth * math.sin(math.pi * i / 12)) for i in range(13)]
+
+
+def rainbow_ball(n=64):
+    """
+    <summary>A big ball on a slow figure of eight, going once through the rainbow each lap.</summary>
+    """
+    frames = []
+    for i in range(n):
+        t = TAU * i / n
+        colour = tuple(round(v * 255) for v in colorsys.hsv_to_rgb(i / n, 0.9, 0.92))
+        x, y = C + 9 * math.sin(t), C + 7.5 * math.sin(2 * t)
+        pen = Pen()
+        pen.oval(x, y, 6.5, 6.5, colour)
+        pen.oval(x - 2.2, y - 2.4, 1.5, 1.5, mix(colour, WHITE, 0.6))
+        frames.append(pen.done())
+    return frames
+
+
+def peekaboo_face(n=60):
+    """
+    <summary>A smiling face sinks behind a blue wall, waits, then pops up with a big open smile.</summary>
+    """
+    frames = []
+    for i in range(n):
+        t = i / n
+        down = smoothstep(0.30, 0.48, t) * smoothstep(0.76, 0.66, t)
+        joy = smoothstep(0.66, 0.74, t) * smoothstep(1.0, 0.92, t)
+        y = 13 + 24 * down
+        pen = Pen()
+        pen.oval(C, y, 11, 11, SUNNY)
+        for x in (C - 4, C + 4):
+            pen.oval(x, y - 2.5, 1.6, 1.6 + 0.5 * joy, INK)
+        if joy > 0.3:
+            pen.poly([(C - 5.5 * math.cos(math.pi * k / 16), y + 2 + 6 * joy * math.sin(math.pi * k / 16))
+                      for k in range(17)], (170, 20, 30))
+        else:
+            pen.line(curve(C - 5, C + 5, y + 3, 3), 1.6, INK)
+        pen.poly([(0, 25), (32, 25), (32, 32), (0, 32)], (20, 70, 200))
+        pen.poly([(0, 25), (32, 25), (32, 26.2), (0, 26.2)], (70, 130, 240))
+        frames.append(pen.done())
+    return frames
+
+
+def butterfly(n=64):
+    """
+    <summary>A bright butterfly drifting across on a gentle wave, one slow wing beat every two seconds.</summary>
+    """
+    frames = []
+    for i in range(n):
+        t = i / n
+        u = 2 * t - 1  # quick at the edges and slow in the middle, so it is mostly in view
+        x, y = C + 27 * (0.4 * u + 0.6 * u ** 3), 15.5 + 3 * math.sin(TAU * 2 * t)
+        w = 0.62 + 0.38 * math.cos(TAU * 6 * t)  # how far open the wings are
+        pen = Pen()
+        for side in (-1, 1):
+            pen.oval(x + side * 5.2 * w, y - 3.6, 5.2 * w, 5.4, (235, 60, 150))
+            pen.oval(x + side * 4.0 * w, y + 4.6, 4.0 * w, 4.2, (250, 140, 20))
+            pen.oval(x + side * 5.6 * w, y - 4.0, 2.2 * w, 2.4, (250, 220, 60))
+            pen.line([(x, y - 6), (x + side * 2.4, y - 10)], 0.8, (200, 200, 220))
+        pen.line([(x, y - 5.5), (x, y + 6)], 2, (90, 60, 200))
+        frames.append(pen.done())
+    return frames
+
+
+def bobbing_duck(n=48):
+    """
+    <summary>A yellow duck rocking on two rows of blue waves.</summary>
+    """
+    frames = []
+    for i in range(n):
+        t = TAU * i / n
+        angle, dy = 0.14 * math.sin(2 * t), 1.1 * math.sin(2 * t + 1.2)
+        cx, cy = 15, 19 + dy
+
+        def at(x, y):
+            """<summary>A point on the duck, after rocking.</summary>"""
+            return turn([(cx + x, cy + y)], cx, cy + 3, angle)[0]
+
+        pen = Pen((0, 0, 14))
+        pen.poly([at(-7, -1), at(-12.5, -5.5), at(-9, 4)], SUNNY)
+        pen.oval(*at(-1, 1.5), 9.5, 6, SUNNY)
+        pen.oval(*at(5.5, -8), 5.6, 5.6, SUNNY)
+        pen.poly([at(10, -9.5), at(15.5, -7), at(10, -5)], (245, 90, 10))
+        pen.oval(*at(7, -9.3), 1.3, 1.3, INK)
+        pen.oval(*at(-2.5, 1), 4.6, 2.7, (225, 140, 10))
+        for base, colour, way in ((24.5, (20, 80, 210), 1), (28, (10, 45, 150), -1)):
+            crest = [(x, base + 1.1 * math.sin(TAU * x / 16 + way * t)) for x in range(0, 33)]
+            pen.poly([*crest, (32, 33), (0, 33)], colour)
+        frames.append(pen.done())
+    return frames
+
+
+def growing_flower(n=64):
+    """
+    <summary>A stem grows, a flower opens and sways, then it closes and sinks back to begin again.</summary>
+    """
+    frames = []
+    for i in range(n):
+        t = i / n
+        stem = smoothstep(0.02, 0.28, t) * smoothstep(1.0, 0.88, t)
+        bloom = smoothstep(0.24, 0.44, t) * smoothstep(0.90, 0.78, t)
+        sway = 1.8 * math.sin(TAU * 3 * t) * bloom
+        top = 29 - 17 * stem
+        x = C + sway
+        pen = Pen()
+        if stem > 0.02:
+            pen.line([(C, 30), (C + sway * 0.3, (30 + top) / 2), (x, top)], 1.8, (30, 170, 50))
+            leaf = smoothstep(0.4, 0.9, stem)
+            pen.oval(C - 3.6 * leaf, 24, 3.4 * leaf, 1.7 * leaf, (30, 170, 50))
+            pen.oval(C + 3.6 * leaf, 22, 3.4 * leaf, 1.7 * leaf, (30, 170, 50))
+        for k in range(6):
+            a = TAU * k / 6 + sway * 0.06
+            reach = 6.2 * bloom
+            pen.oval(x + reach * math.cos(a), top + reach * math.sin(a), 3.9 * bloom, 3.9 * bloom, (235, 45, 100))
+        pen.oval(x, top, 1.2 * stem + 2.6 * bloom, 1.2 * stem + 2.6 * bloom, SUNNY)
+        pen.poly([(0, 29.5), (32, 29.5), (32, 32), (0, 32)], (70, 40, 15))
+        frames.append(pen.done())
+    return frames
+
+
+def balloons(n=63):
+    """
+    <summary>Three big balloons, red, yellow and blue, floating up one after another.</summary>
+    """
+    frames = []
+    for i in range(n):
+        pen = Pen()
+        for k, (colour, x0) in enumerate((((230, 30, 40), 12), ((250, 200, 20), 20), ((30, 100, 240), 15))):
+            t = (i / n * 3 - k) % 3  # 0 to 1.25 while this balloon is rising
+            if t > 1.25:
+                continue
+            y = 42 - 56 * t / 1.25
+            x = x0 + 1.5 * math.sin(TAU * t)
+            string = [(x + 0.9 * math.sin(s * 1.1 + TAU * t), y + 8.5 + s * 1.6) for s in range(6)]
+            pen.line(string, 0.8, (150, 150, 150))
+            pen.oval(x, y, 7, 8.2, colour)
+            pen.poly([(x - 1.6, y + 9.6), (x + 1.6, y + 9.6), (x, y + 7.4)], colour)
+            pen.oval(x - 2.6, y - 3.4, 1.5, 2, mix(colour, WHITE, 0.6))
+        frames.append(pen.done())
+    return frames
+
+
+def sleepy_bear(n=60):
+    """
+    <summary>A dim amber bear breathing slowly; its eyes sink shut, stay shut and drift open again.</summary>
+    """
+    fur, muzzle, dark = (92, 38, 5), (125, 58, 10), (14, 4, 0)
+    frames = []
+    for i in range(n):
+        t = i / n
+        k = 1 + 0.035 * math.sin(TAU * 2 * t)
+        awake = smoothstep(0.30, 0.08, t) + smoothstep(0.85, 1.0, t)
+        pen = Pen()
+        for side in (-1, 1):
+            pen.oval(C + side * 8.2 * k, 8.5 - 4 * (k - 1), 4.2 * k, 4.2 * k, fur)
+            pen.oval(C + side * 8.2 * k, 8.8 - 4 * (k - 1), 2.1 * k, 2.1 * k, muzzle)
+        pen.oval(C, 17.5, 11.5 * k, 10.5 * k, fur)
+        pen.oval(C, 21.5, 5.4 * k, 4.2 * k, muzzle)
+        pen.oval(C, 19.6, 1.9, 1.3, dark)
+        pen.line(curve(C - 2, C + 2, 22.6, 1.1), 0.8, dark)
+        for side in (-1, 1):
+            x = C + side * 4.8
+            if awake > 0.25:
+                pen.oval(x, 15, 1.4, 1.5 * awake, dark)
+            else:
+                pen.line(curve(x - 1.8, x + 1.8, 14.8, 1), 0.9, dark)
+        frames.append(pen.done())
+    return frames
+
+
+def swinging_lantern(n=56):
+    """
+    <summary>A dim red lantern swaying on its string, seven seconds a swing, with a soft glow round it.</summary>
+    """
+    frames = []
+    for i in range(n):
+        angle = 0.30 * math.sin(TAU * 2 * i / n)
+
+        def at(x, y):
+            """<summary>A point on the lantern, after swinging from the top of the panel.</summary>"""
+            return turn([(C + x, y)], C, -6, angle)[0]
+
+        gx, gy = at(0, 18)
+        glow = shade(lambda x, y: scale((46, 9, 0), smoothstep(14, 5, math.hypot(x - gx, y - gy))))
+        pen = Pen()
+        pen.img.paste(glow.resize(pen.img.size, Image.Resampling.BICUBIC))
+        pen.line([at(0, -6), at(0, 11)], 0.8, (60, 22, 4))
+        pen.oval(gx, gy, 6.4, 5.8, (150, 24, 4))
+        pen.oval(gx, gy, 3.4, 4.6, (185, 62, 8))
+        for y in (11.8, 24.2):
+            pen.line([at(-2.8, y), at(2.8, y)], 1.4, (80, 30, 5))
+        pen.line([at(0, 25), at(0, 28.5)], 0.9, (120, 24, 4))
+        frames.append(pen.done())
     return frames
 
 
@@ -1147,7 +1412,7 @@ class Preset:
 
     key: str
     name: str
-    category: str  # one of CATEGORIES: BABY_0_3, "Soothing", "Fun" or "Development"
+    category: str  # one of CATEGORIES: BABY_3_6, BABY_0_3, "Soothing", "Fun" or "Development"
     description: str
     fps: int
     brightness: int  # suggested panel brightness, %
@@ -1166,6 +1431,26 @@ class Preset:
 
 
 PRESETS = [
+    Preset("rainbowball", "Rainbow ball", BABY_3_6,
+           "A big ball gliding in a slow figure of eight while it changes through every colour. "
+           "Following smooth curves gets easier from about 3 months.",
+           5, 35, rainbow_ball),
+    Preset("peekface", "Peekaboo face", BABY_3_6,
+           "A smiling face sinks out of sight, waits, then pops back up with a big smile. Say “peekaboo!” with it.",
+           6, 35, peekaboo_face),
+    Preset("butterfly", "Butterfly", BABY_3_6,
+           "A bright butterfly drifting across the panel, slowly opening and closing its wings.",
+           5, 35, butterfly),
+    Preset("duck", "Bobbing duck", BABY_3_6,
+           "A yellow duck rocking gently on blue waves.", 5, 35, bobbing_duck),
+    Preset("flower", "Growing flower", BABY_3_6,
+           "A flower grows, opens its petals, sways for a while and closes again.", 5, 35, growing_flower),
+    Preset("balloons", "Balloons", BABY_3_6,
+           "Big red, yellow and blue balloons floating up one after another.", 5, 35, balloons),
+    Preset("bear", "Sleepy bear", BABY_3_6,
+           "A dim amber bear breathing slowly while its eyes drift shut.", 5, 12, sleepy_bear, sleepy=True),
+    Preset("lantern", "Swinging lantern", BABY_3_6,
+           "A dim red lantern swaying slowly on its string, 7 seconds a swing.", 4, 12, swinging_lantern, sleepy=True),
     Preset("bold", "Bold shapes", BABY_0_3,
            "One huge shape at a time: white circle, red square, white triangle, red heart. Each stays for 5 seconds.",
            2, 35, bold_shapes),

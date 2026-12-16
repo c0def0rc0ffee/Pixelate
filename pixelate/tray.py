@@ -55,7 +55,11 @@ class TrayIcon(QSystemTrayIcon):
         self.toggle_action.triggered.connect(self.toggle_window)
         self.quit_action = QAction("Quit Pixelate", self.menu)
         self.quit_action.triggered.connect(on_quit)
+        # Hidden until the updater has a newer version to offer; the window words it.
+        self.update_action = QAction("Update Pixelate", self.menu)
+        self.update_action.setVisible(False)
         self.menu.addAction(self.toggle_action)
+        self.menu.addAction(self.update_action)
         self.menu.addSeparator()
         self.menu.addAction(self.quit_action)
         self.menu.aboutToShow.connect(self._refresh_label)
